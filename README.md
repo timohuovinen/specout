@@ -27,7 +27,7 @@ Save this example as `bookmarks.speco`. Copy the text directly, starting with `#
 Personal:
     access: signed-in user only
 
-    pub type Bookmark:
+    pub struct Bookmark:
         url
         title
         savedAt
@@ -52,7 +52,7 @@ Personal:
         break ties by URL in ascending byte order
 ```
 
-Scan `pub type` and `pub func` to see the public interface. The `Personal` rule still limits access to the signed-in user. Read `writes` and `reads` to see what they touch. Follow the indentation to see which rules apply.
+Scan `pub struct` and `pub func` to see the public interface. The `Personal` rule still limits access to the signed-in user. Read `writes` and `reads` to see what they touch. Follow the indentation to see which rules apply.
 
 ## Review a change
 
@@ -88,13 +88,17 @@ The original timestamp can stay intact. The implementation is free to choose how
 
 Give the agent the feature file and [specification below](#specification). Try this prompt.
 
-> Summarise the observable changes. Flag conflicting rules and unresolved choices that affect users, data or permissions. Keep your proposals separate from approved requirements. Implement the agreed behaviour using the project's conventions. Show evidence for each changed rule and identify anything still unchecked.
+> Summarise the observable changes. Flag conflicting rules and unresolved choices that affect users, data or permissions. Keep your proposals separate from approved requirements. Implement the agreed behaviour using the project's conventions. For each changed rule, report the evidence, its scope and anything still unchecked.
 
 A useful review asks whether the timestamp collision is covered. A passing test for two different timestamps would miss the point.
 
 ## Specification
 
-**Draft 0.4** · [Files](#files) · [Visibility](#packages-and-visibility) · [Entry points](#entry-points) · [Imports](#file-imports) · [Notation](#notation) · [Functions](#functions) · [Data models](#data-models) · [Scope](#context-and-scope) · [Effects and failures](#effects-and-failures) · [Order](#order-and-alternatives) · [Preferences](#requirements-and-freedom) · [Review](#reviewing-an-implementation)
+**Draft 0.5**
+
+[Files](#files) · [Visibility](#packages-and-visibility) · [Entry points](#entry-points) · [Imports](#file-imports) · [Notation](#notation) · [Functions](#functions) · [Data models](#data-models) · [Scope](#context-and-scope)
+
+[Guarantees](#guarantees) · [Effects and failures](#effects-and-failures) · [Concurrency](#concurrency) · [Order](#order-and-alternatives) · [Preferences](#requirements-and-freedom) · [Evidence](#evidence) · [Review](#reviewing-an-implementation)
 
 Complete files start with a package heading. Short excerpts omit it. The examples use English and four spaces per level. The rules below help two readers recognise when they disagree.
 
@@ -104,7 +108,7 @@ Use `.speco` for every Specout file. Each file contains plain text with indentat
 
 | Filename | Purpose |
 | --- | --- |
-| `catalog.speco` | Shared types, functions and rules |
+| `catalog.speco` | Shared structures, functions and rules |
 | `api.main.speco` | Entry point for the API service |
 | `lookup.main.speco` | Entry point for a command-line lookup |
 
@@ -114,7 +118,7 @@ Keep related rules together. Use [imports](#file-imports) to refer to another fi
 
 Start each file with a package heading such as `#booking`. Files with the same heading belong to the same package within a project, even in different folders. The heading identifies the package. Indentation still defines local scope.
 
-**Put visibility on every type and function**, including those inside a named context. There are two choices.
+**Put visibility on every structure and function**, including those inside a named context. There are two choices.
 
 | Prefix | Who can reference the declaration? |
 | --- | --- |
@@ -126,19 +130,25 @@ Start each file with a package heading such as `#booking`. Files with the same h
 ```text
 #booking
 
-pub type Reservation:
+pub struct Reservation:
     room
     date
 
 pub func Reserve(room, date) -> Reservation or Unavailable:
+    reads: reservations for this room and date
     writes: reservations
 
     atomic:
         when CheckAvailability(room, date) is false -> Unavailable
         otherwise create and return the reservation
 
+    ensures:
+        at most one reservation exists per room and date
+        a call returning Unavailable makes no changes
+
 pkg func CheckAvailability(room, date) -> bool:
-    true if no reservation exists for that room and date
+    reads: reservations for this room and date
+    true exactly when no reservation exists for that room and date
 ```
 
 A second file headed `#booking` can import `"reservations.speco"` and use `reservations.CheckAvailability`. A file headed `#billing` can use `reservations.Reserve` and `reservations.Reservation` through the same import. The availability check stays inside booking.
@@ -198,7 +208,7 @@ When a feature spans files, use an explicit `import` to show where a name comes 
 ```text
 #catalog
 
-pub type Product:
+pub struct Product:
     id
     name
     priceCents integer >= 0
@@ -214,7 +224,7 @@ pub func Lookup(id) -> Product or NotFound:
 
 import "catalog.speco"
 
-pub type CartItem:
+pub struct CartItem:
     product catalog.Product
     quantity integer >= 1
 
@@ -244,8 +254,8 @@ The prefix answers a review question at the point of use. To check which product
 | `pkg func Main(...)` in `<name>.main.speco` | Entry point for the named program |
 | `import "catalog.speco"` | Refer to another file through `catalog.` |
 | `import stock "catalog.speco"` | Use `stock.` as the local prefix |
-| `pub type Name:` | Public data model |
-| `pkg type Name:` | Package-internal data model |
+| `pub struct Name:` | Public data model |
+| `pkg struct Name:` | Package-internal data model |
 | `pub func Name(inputs) -> output:` | Public operation with a stated result |
 | `pkg func Name(inputs):` | Package-internal operation with an inferred result |
 | `Heading:` | A context or group of related rules |
@@ -255,7 +265,7 @@ The prefix answers a review question at the point of use. To check which product
 | `[]Type`, `Type?`, `A \| B` | A collection, an optional value, alternatives |
 | `// comment` | A note for readers with no behavioural force |
 
-`type` and `func` introduce local definitions. `import` names an external context. Other labels draw their meaning from ordinary language and their enclosing block. Use the same label for the same concept throughout a project.
+Specout has five structural keywords. `import` names a dependency, `pub` and `pkg` set visibility, and `struct` and `func` describe data and behaviour. Labels such as `requires`, `ensures` and `reads` are optional writing conventions. Use them when they make a decision easier to spot.
 
 #### Layout
 
@@ -303,15 +313,17 @@ A short operation may need just one sentence. If several lines share a qualifier
 
 ### Data models
 
+A `struct` describes information and relationships. An implementation can store the same data in rows, separate arrays or registers. Specify a physical layout only when another system depends on it.
+
 ```text
-pub type OrderItem:
+pub struct OrderItem:
     productID
     quantity integer >= 1
     unitPriceCents integer >= 0
 
     subtotalCents: quantity * unitPriceCents
 
-pub type Order:
+pub struct Order:
     id UUID
     items []OrderItem
     note string?
@@ -328,7 +340,7 @@ Bare field names leave the representation open. A derived field defines a relati
 
 ### Context and scope
 
-A parent applies to every descendant. A named context can group types, operations and shared rules. A local block narrows where a rule applies.
+A parent applies to every descendant. A named context can group structures, operations and shared rules. A local block narrows where a rule applies.
 
 ```text
 Reports:
@@ -348,6 +360,33 @@ Reports:
 `Preview` changes the time zone and inherits the access restriction. An override names the inherited rule it replaces. Treat any reduction in access controls, privacy or correctness guarantees as a decision requiring explicit review. A conflict without an explicit resolution stays open.
 
 Use a parameter when the caller chooses a value. Use context when a value comes from the environment, such as the authenticated workspace. Make the source visible when it affects behaviour.
+
+### Guarantees
+
+State what a caller may rely on. For a simple operation, a single sentence can be enough. For a critical one, make the assumptions, allowed changes and result easy to compare.
+
+```text
+pub func SortByTime(events):
+    modifies: events only, in place
+    requires: every event has a valid timestamp
+
+    ensures:
+        timestamps are in nondecreasing order
+        every original event occurs exactly as many times as before
+        events with equal timestamps keep their original relative order
+        only the order of the events may change
+```
+
+The first guarantee alone would accept an empty list. The second catches lost or duplicated events. The third rules out a subtle reordering of ties. All four leave the algorithm open.
+
+| Phrase | Question it answers |
+| --- | --- |
+| `requires` | What may the operation assume on entry? |
+| `ensures` | What must hold on success or on a named outcome? |
+| `preserve` | Which properties must survive the operation? |
+| `invariants` | What must hold in every externally visible state? |
+
+A precondition describes the caller's responsibility. If invalid timestamps must produce an error, replace the precondition with an explicit rule such as `invalid timestamp -> InvalidTime, input unchanged`. Specify termination or resource limits separately when they matter.
 
 ### Effects and failures
 
@@ -382,7 +421,44 @@ Check permissions before returning an existing item. The atomic block covers the
 
 Omission leaves effects unspecified. Write `pure` to require a result determined only by the inputs with no observable side effects or external reads. An agent should flag any consequential effect absent from the approved intent before introducing it.
 
-For a failure, state what the caller observes and what persists. If retries matter, specify their limit and whether a repeat may duplicate an effect. Use `requires` for assumptions. If the software must reject invalid input, specify the rejection explicitly.
+For a failure, state what the caller observes and what persists. If retries matter, specify their limit and whether a repeat may duplicate an effect.
+
+#### Dependencies and allowed effects
+
+Name services by what they provide. Use `only` to make the list exhaustive, including indirect calls. Distinguish reading external state from changing an input in place.
+
+```text
+pub func IsExpired(session) -> bool:
+    needs: clock
+    effects: read the clock only
+
+    true when current time >= session.expiresAt
+
+    examples:
+        clock one second before expiry -> false
+        clock exactly at expiry -> true
+```
+
+A test can supply a fixed clock. Writing a log through a helper would violate the effect limit. The implementation can choose how to supply the clock.
+
+### Concurrency
+
+Describe what callers can observe when work overlaps. State which changes happen together, what happens to unfinished work and when the operation may return.
+
+```text
+pub func LoadPreviews(ids) -> previews or error:
+    reads: preview store only
+    preserve input order, including repeated IDs
+
+    on first failure:
+        request cancellation of outstanding reads
+        return LoadFailed without partial results
+
+    before returning on any outcome:
+        all reads started by this call have finished or stopped
+```
+
+This permits sequential reads, batches and concurrent tasks. The lifetime rule prevents a failed call from leaving work running. Require parallel execution only when it is itself a requirement.
 
 ### Order and alternatives
 
@@ -426,6 +502,9 @@ pub func Compress(data) -> bytes:
     compatible with zstd
     output must decode without an external dictionary
 
+    ensures:
+        for every input, decoding the result restores the exact original bytes
+
     target: compress the project benchmark corpus in under 2s on the CI runner
     prefer size > speed
 
@@ -434,6 +513,32 @@ pub func Compress(data) -> bytes:
 ```
 
 When two implementations meet the requirements, prefer the smaller output even if compression takes longer. Neither may sacrifice losslessness. If a target is a release condition, write it as a requirement and define how to measure it. Keep proposed answers distinct from approved rules.
+
+### Evidence
+
+A guarantee states what must hold. An evidence request states how to check it. Add one only when the method or strength of the check matters. Keep generated tests, models and proofs alongside the implementation.
+
+| Method | Example request | What a passing result establishes |
+| --- | --- | --- |
+| Example | Check the exact expiry instant with a fixed clock. | The observed result for that case. |
+| Property test | Generate event lists with duplicate timestamps. Shrink any failure to a small example. | The sorting guarantees held for the inputs tried. |
+| Model check | Explore every interleaving of two bookings for one available room and date. | The checked property holds in every state explored within the stated model and bounds. |
+| Proof | Prove that the sorting implementation preserves every input event and its multiplicity. | The stated theorem holds for the representation and assumptions the proof covers. |
+
+For the [booking example](#packages-and-visibility), a reviewer could request this additional evidence inside `Reserve`.
+
+```text
+    evidence:
+        model check two callers, one free room, one date
+        include simultaneous starts and every overlap the implementation permits
+        assume no storage failures and both calls complete
+        exactly one succeeds and the other returns Unavailable
+        show the sequence of events if the rule fails
+```
+
+Model the actual steps used by the implementation. Treating the entire operation as an indivisible step would assume the very guarantee under review.
+
+For formal verification, identify the property, assumptions and boundary of the proof. A proof about a reference model alone leaves the implementation unchecked. If the requirement covers executable code, request evidence connecting the implementation to the emitted instructions for each supported target. Report any gaps explicitly.
 
 ### Reviewing an implementation
 
@@ -445,7 +550,7 @@ A reviewer can use three passes.
 
 An AI agent may infer routine implementation details. It should surface choices that change observable behaviour, especially where two plausible interpretations lead to different results. A generated formal contract is itself a reviewable interpretation.
 
-For example, a contract saying “the result is sorted” admits an implementation that always returns an empty list. Requiring the same elements with the same multiplicities closes that gap. Stability needs a further rule about the order of equal keys.
+For a small change, start with the affected guarantees and their dependencies. Reuse earlier evidence only when its assumptions still hold. If a check was skipped or could not establish a property, say so.
 
 ## Contributing
 
