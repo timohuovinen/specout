@@ -24,45 +24,44 @@ Save this example as `bookmarks.speco`. Copy the text directly, starting with `#
 ```text
 #bookmarks
 
-Personal:
-    access: signed-in user only
+access: signed-in user only
 
-    pub struct Bookmark:
-        url
-        title
-        savedAt
+pub struct Bookmark:
+    url
+    title
+    savedAt
 
-    pub func Save(url, title) -> Bookmark:
-        writes: current user's bookmarks
+pub func Save(url, title) -> Bookmark:
+    writes: current user's bookmarks
 
-        when the exact URL already exists:
-            update the title
-            keep the original savedAt
-        otherwise:
-            create a bookmark with the current time
+    when the exact URL already exists:
+        update the title
+        keep the original savedAt
+    otherwise:
+        create a bookmark with the current time
 
-        on failure:
-            leave bookmarks unchanged
-            report SaveFailed
+    on failure:
+        leave bookmarks unchanged
+        report SaveFailed
 
-    pub func List() -> []Bookmark:
-        reads: current user's bookmarks
+pub func List() -> []Bookmark:
+    reads: current user's bookmarks
 
-        newest first by savedAt
-        break ties by URL in ascending byte order
+    newest first by savedAt
+    break ties by URL in ascending byte order
 ```
 
-Scan `pub struct` and `pub func` to see the public interface. The `Personal` rule still limits access to the signed-in user. Read `writes` and `reads` to see what they touch. Follow the indentation to see which rules apply.
+Scan `pub struct` and `pub func` to see the public interface. The file-level `access` rule covers both operations. Read `writes` and `reads` to see what each one touches.
 
 ## Review a change
 
 A user asks for an existing bookmark to move to the top when they save it again. Would you approve this diff?
 
 ```diff
-         when the exact URL already exists:
-             update the title
--            keep the original savedAt
-+            set savedAt to the current time
+     when the exact URL already exists:
+         update the title
+-        keep the original savedAt
++        set savedAt to the current time
 ```
 
 **Two saves can share a timestamp.** Save `/a` and then `/z` in the same clock tick. The URL tie-breaker still puts `/a` first.
@@ -70,16 +69,16 @@ A user asks for an existing bookmark to move to the top when they save it again.
 A better change states the behaviour directly and updates both operations.
 
 ```diff
-     pub func Save(url, title) -> Bookmark:
-         writes: current user's bookmarks
-+        every successful save moves the bookmark to first place
+ pub func Save(url, title) -> Bookmark:
+     writes: current user's bookmarks
++    every successful save moves the bookmark to first place
 
-     pub func List() -> []Bookmark:
-         reads: current user's bookmarks
+ pub func List() -> []Bookmark:
+     reads: current user's bookmarks
 
--        newest first by savedAt
--        break ties by URL in ascending byte order
-+        most recently saved first, even when timestamps match
+-    newest first by savedAt
+-    break ties by URL in ascending byte order
++    most recently saved first, even when timestamps match
 ```
 
 The original timestamp can stay intact. The implementation is free to choose how to track save order.
@@ -116,9 +115,9 @@ Keep related rules together. Use [imports](#file-imports) to refer to another fi
 
 ### Packages and visibility
 
-Start each file with a package heading such as `#booking`. Files with the same heading belong to the same package within a project, even in different folders. The heading identifies the package. Indentation still defines local scope.
+Start each file with a package heading such as `#booking`. Files with the same heading belong to the same package within a project, even in different folders. The package determines who can use `pkg` declarations. Each file keeps its own [behavioural scope](#context-and-scope).
 
-**Put visibility on every structure and function**, including those inside a named context. There are two choices.
+**Put visibility on every structure and function**, including those inside a named group. There are two choices.
 
 | Prefix | Who can reference the declaration? |
 | --- | --- |
@@ -243,7 +242,7 @@ The prefix answers a review question at the point of use. To check which product
 - Put imports immediately below the package heading, one per line. Use a quoted path relative to the importing file.
 - By default, drop the directory and the `.speco` suffix. For example, `import "shop/catalog.speco"` gives the prefix `catalog`.
 - For a shorter name or a collision, put an alias before the path. With `import stock "shop/catalog.speco"`, write `stock.Product` and `stock.Lookup(id)`.
-- Keep named contexts in the path. A function inside `Seasonal:` becomes `catalog.Seasonal.Lookup(id)`.
+- Use the file prefix and declaration name. Even inside a `Seasonal:` group, the function is still `catalog.Lookup(id)`.
 - An import prefix is local to the importing file. Aliases never change visibility. Import each file you reference directly. Referenced declarations keep their own enclosing rules. Those rules do not spread to unrelated declarations in the importing file.
 
 ### Notation
@@ -258,7 +257,7 @@ The prefix answers a review question at the point of use. To check which product
 | `pkg struct Name:` | Package-internal data model |
 | `pub func Name(inputs) -> output:` | Public operation with a stated result |
 | `pkg func Name(inputs):` | Package-internal operation with an inferred result |
-| `Heading:` | A context or group of related rules |
+| `Heading:` | An optional group of related rules within the current scope |
 | `key: value` | A property, constraint or derived value |
 | `condition -> outcome` | The required result in this case |
 | `field Type` | A field with an explicit type |
@@ -340,26 +339,40 @@ Bare field names leave the representation open. A derived field defines a relati
 
 ### Context and scope
 
-A parent applies to every descendant. A named context can group structures, operations and shared rules. A local block narrows where a rule applies.
+**The file is the default scope.** Put shared rules at the top, after the package heading and imports. They apply throughout that file, including inside groups. Other files in the same package keep their own rules.
+
+Use a named group when a few declarations share a rule that would be wrong for the rest of the file. Keep groups shallow. The [quick start](#start-with-one-file) needs none.
+
+For example, `bookmarks.speco` could grow to support shared bookmarks.
 
 ```text
-Reports:
-    access: members of the current workspace
-    timezone: UTC
+#bookmarks
 
-    pub func Daily(day) -> report:
-        reads: current workspace's events
-        include events on that calendar day
+access: signed-in users only
 
-    pkg func Preview(day, zone) -> report:
-        reads: current workspace's events
-        override timezone: zone
-        include events on that calendar day
+Personal:
+    access: bookmark owner only
+
+    pub func Save(url, title) -> Bookmark
+    pub func Delete(id)
+
+Shared:
+    access: editors of the current workspace only
+
+    pub func Publish(bookmark)
+    pub func Unpublish(id)
+
+pub func Search(query) -> []Bookmark:
+    include only bookmarks visible to the caller
 ```
 
-`Preview` changes the time zone and inherits the access restriction. An override names the inherited rule it replaces. Treat any reduction in access controls, privacy or correctness guarantees as a decision requiring explicit review. A conflict without an explicit resolution stays open.
+All five operations require sign-in. Only the owner can delete a personal bookmark. Publishing requires workspace editor access. Returning to the left margin puts `Search` outside both groups, so neither group's extra restriction applies to it.
 
-Use a parameter when the caller chooses a value. Use context when a value comes from the environment, such as the authenticated workspace. Make the source visible when it affects behaviour.
+**Groups share rules without creating namespaces.** After `import "bookmarks.speco"`, callers use `bookmarks.Save(url, title)` and `bookmarks.Publish(bookmark)`. Renaming a group leaves those references intact. Moving a function between groups can change who may use it, so review the inherited rules whenever indentation changes.
+
+- Give declarations distinct names within a file. If two groups need a `Save` operation, use more specific names or separate files with distinct import prefixes.
+- A child adds to the rules it inherits. To replace a rule, name it explicitly, for example `override timezone: Europe/Amsterdam` under a file-level `timezone: UTC`. Flag conflicting rules and review any relaxation of access, privacy or correctness guarantees.
+- Use parameters for values the caller chooses. State where contextual values such as the current workspace come from when that affects behaviour.
 
 ### Guarantees
 
