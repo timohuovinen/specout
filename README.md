@@ -4,7 +4,9 @@
 
 Specout is a convention for writing software behaviour in pseudocode. Humans can scan the decisions quickly and AI agents can choose how to implement them.
 
-A `.speco` file can contain **any pseudocode**. There is no compiler, required grammar or list of reserved words. Use familiar patterns where they help a reader.
+A `.spec` file can contain **any pseudocode**. There is no compiler, required grammar or list of reserved words. Use familiar patterns where they help a reader.
+
+**Every additional convention must reduce human review effort.**
 
 ```text
 func Sort(values) -> ascending:
@@ -18,7 +20,7 @@ func Sort(values) -> ascending:
 
 ## Start with one file
 
-Save this as `bookmarks.speco` alongside the code it describes.
+Save this as `bookmarks.spec` alongside the code it describes.
 
 ```text
 #bookmarks
@@ -182,7 +184,7 @@ func Reserve(room, date) -> Reservation or Unavailable:
     already booked -> Unavailable, no changes
     otherwise create and return the reservation
 
-    ensures at most one reservation per room and date
+    ensures at most one reservation per room and date, even when requests overlap
 
     evidence:
         model check two callers competing for one free room on one date
@@ -203,7 +205,7 @@ Use these conventions when a reviewer needs to trace a dependency, see an interf
 
 A heading such as `#booking` names a package. Files with the same heading can share package-internal declarations. Behavioural defaults stay local to each file.
 
-`reservations.speco`
+`reservations.spec`
 
 ```text
 #booking
@@ -214,7 +216,7 @@ pub struct Reservation:
 
 pub func Reserve(room, date) -> Reservation or Unavailable:
     reserve the room for the date or return Unavailable if already booked
-    never double-book, even when requests overlap
+    ensures at most one reservation per room and date, even when requests overlap
 
 pkg func CheckAvailability(room, date) -> bool:
     true when no reservation exists for that room and date
@@ -226,12 +228,12 @@ Use `pub` for declarations other packages may rely on and `pkg` for those kept w
 
 Name the file explicitly and use its filename as a prefix at the point of use. A reviewer can follow the reference directly.
 
-`checkout.speco`
+`checkout.spec`
 
 ```text
 #checkout
 
-import "reservations.speco"
+import "reservations.spec"
 
 pub func Confirm(room, date):
     call reservations.Reserve(room, date)
@@ -239,17 +241,17 @@ pub func Confirm(room, date):
     success -> show the reservation
 ```
 
-Here checkout can use `reservations.Reserve`. The availability check stays inside booking. If filenames collide, give one a local name with `import hotel "rooms/reservations.speco"` and write `hotel.Reserve`.
+Here checkout can use `reservations.Reserve`. The availability check stays inside booking. If filenames collide, give one a local name with `import hotel "rooms/reservations.spec"` and write `hotel.Reserve`.
 
 ### Entry points
 
-Use `<name>.main.speco` to identify each independently started program. Several can live in the same folder. The filename tells a reader where to start, so the opening operation can have any name.
+Use `<name>.main.spec` to identify each independently started program. Several can live in the same folder. The filename tells a reader where to start, so the opening operation can have any name.
 
 | File | Starting point |
 | --- | --- |
-| `api.main.speco` | `func Serve(address)` |
-| `lookup.main.speco` | `func Lookup(args) -> exit code` |
-| `reservations.speco` | Shared booking behaviour |
+| `api.main.spec` | `func Serve(address)` |
+| `lookup.main.spec` | `func Lookup(args) -> exit code` |
+| `reservations.spec` | Shared booking behaviour |
 
 ## Review checklist
 
@@ -259,7 +261,7 @@ Use `<name>.main.speco` to identify each independently started program. Several 
 
 ### Working with a coding agent
 
-Give the agent the relevant `.speco` files and a short instruction.
+Give the agent the relevant `.spec` files and a short instruction.
 
 > Summarise the observable changes. Flag conflicts or missing decisions that affect users, data or permissions before implementing them. Choose implementation details using the project’s conventions. For each changed rule, report what you checked and any gaps.
 
