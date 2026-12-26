@@ -5,13 +5,13 @@
 Specout combines familiar programming syntax with plain language so humans can review software behaviour quickly and AI agents can choose how to implement it.
 
 ```text
-func Compress(data) -> bytes:
+pub func Compress(data) -> bytes:
     lossless, deterministic
     compatible with zstd
     prefer size > speed
 ```
 
-Four lines tell you what goes in, what comes out and which trade-off is acceptable. A smaller file is worth a slower run. Lost data is a bug.
+The signature and three rules tell you what goes in, what comes out and which trade-off is acceptable. A smaller file is worth a slower run. Lost data is a bug.
 
 **Optimise for human review speed.** Write specs as plain text in `.speco` files. Specout is a convention you can use with any editor or coding agent.
 
@@ -19,18 +19,20 @@ Four lines tell you what goes in, what comes out and which trade-off is acceptab
 
 ## Start with one file
 
-Save this example as `bookmarks.speco`. Copy the text directly, starting with `Bookmarks:`.
+Save this example as `bookmarks.speco`. Copy the text directly, starting with `#bookmarks`.
 
 ```text
-Bookmarks:
-    private to the signed-in user
+#bookmarks
 
-    type Bookmark:
+Personal:
+    access: signed-in user only
+
+    pub type Bookmark:
         url
         title
         savedAt
 
-    func Save(url, title) -> Bookmark:
+    pub func Save(url, title) -> Bookmark:
         writes: current user's bookmarks
 
         when the exact URL already exists:
@@ -43,14 +45,14 @@ Bookmarks:
             leave bookmarks unchanged
             report SaveFailed
 
-    func List() -> []Bookmark:
+    pub func List() -> []Bookmark:
         reads: current user's bookmarks
 
         newest first by savedAt
         break ties by URL in ascending byte order
 ```
 
-Scan `type` and `func` to see the data and operations. Read `writes` and `reads` to see what they touch. Follow the indentation to see which rules apply.
+Scan `pub type` and `pub func` to see the public interface. The `Personal` rule still limits access to the signed-in user. Read `writes` and `reads` to see what they touch. Follow the indentation to see which rules apply.
 
 ## Review a change
 
@@ -68,11 +70,11 @@ A user asks for an existing bookmark to move to the top when they save it again.
 A better change states the behaviour directly and updates both operations.
 
 ```diff
-     func Save(url, title) -> Bookmark:
+     pub func Save(url, title) -> Bookmark:
          writes: current user's bookmarks
 +        every successful save moves the bookmark to first place
 
-     func List() -> []Bookmark:
+     pub func List() -> []Bookmark:
          reads: current user's bookmarks
 
 -        newest first by savedAt
@@ -92,9 +94,9 @@ A useful review asks whether the timestamp collision is covered. A passing test 
 
 ## Specification
 
-**Draft 0.4** · [Files](#files) · [Entry points](#entry-points) · [Imports](#file-imports) · [Notation](#notation) · [Functions](#functions) · [Data models](#data-models) · [Scope](#context-and-scope) · [Effects and failures](#effects-and-failures) · [Order](#order-and-alternatives) · [Preferences](#requirements-and-freedom) · [Review](#reviewing-an-implementation)
+**Draft 0.4** · [Files](#files) · [Visibility](#packages-and-visibility) · [Entry points](#entry-points) · [Imports](#file-imports) · [Notation](#notation) · [Functions](#functions) · [Data models](#data-models) · [Scope](#context-and-scope) · [Effects and failures](#effects-and-failures) · [Order](#order-and-alternatives) · [Preferences](#requirements-and-freedom) · [Review](#reviewing-an-implementation)
 
-The examples use English and four spaces per level. The rules below help two readers recognise when they disagree.
+Complete files start with a package heading. Short excerpts omit it. The examples use English and four spaces per level. The rules below help two readers recognise when they disagree.
 
 ### Files
 
@@ -108,16 +110,56 @@ Use `.speco` for every Specout file. Each file contains plain text with indentat
 
 Keep related rules together. Use [imports](#file-imports) to refer to another file. Files in the same directory do not automatically share rules.
 
+### Packages and visibility
+
+Start each file with a package heading such as `#booking`. Files with the same heading belong to the same package within a project, even in different folders. The heading identifies the package. Indentation still defines local scope.
+
+**Put visibility on every type and function**, including those inside a named context. There are two choices.
+
+| Prefix | Who can reference the declaration? |
+| --- | --- |
+| `pub` | Any package that imports the file, plus the defining file itself |
+| `pkg` | Only files in the same package |
+
+**`reservations.speco`**
+
+```text
+#booking
+
+pub type Reservation:
+    room
+    date
+
+pub func Reserve(room, date) -> Reservation or Unavailable:
+    writes: reservations
+
+    atomic:
+        when CheckAvailability(room, date) is false -> Unavailable
+        otherwise create and return the reservation
+
+pkg func CheckAvailability(room, date) -> bool:
+    true if no reservation exists for that room and date
+```
+
+A second file headed `#booking` can import `"reservations.speco"` and use `reservations.CheckAvailability`. A file headed `#billing` can use `reservations.Reserve` and `reservations.Reservation` through the same import. The availability check stays inside booking.
+
+- A missing prefix is a review question. Capitalisation, folders and enclosing blocks never supply a default.
+- Keep the types exposed by a public signature public too. A change from `pkg` to `pub` expands the interface that other packages can rely on.
+- Visibility describes dependencies between specifications. User permissions and runtime access checks need their own rules.
+- Omit implementation helpers unless their behaviour matters to the reviewer.
+
 ### Entry points
 
-Use **`<name>.main.speco`** for each independently started program. Put one top-level **`func Main(...)`** after its imports. The filename tells a reviewer where to start reading. The signature tells them what starts the work and what comes back.
+Use **`<name>.main.speco`** for each independently started program. Put one top-level **`pkg func Main(...)`** after the package heading and any imports. Starting a program by its file path requires no public function. The filename tells a reviewer where to start reading. The signature tells them what starts the work and what comes back.
 
 **`api.main.speco`**
 
 ```text
+#api
+
 import "catalog.speco"
 
-func Main(port):
+pkg func Main(port):
     listen for HTTP requests on port
 
     GET /products/{id}:
@@ -129,9 +171,11 @@ func Main(port):
 **`lookup.main.speco`**
 
 ```text
+#lookup
+
 import "catalog.speco"
 
-func Main(id) -> exit code:
+pkg func Main(id) -> exit code:
     use catalog.Lookup(id)
     found -> print product as JSON, exit 0
     missing -> print NotFound to stderr, exit 1
@@ -152,25 +196,29 @@ When a feature spans files, use an explicit `import` to show where a name comes 
 **`catalog.speco`**
 
 ```text
-type Product:
+#catalog
+
+pub type Product:
     id
     name
     priceCents integer >= 0
 
-func Lookup(id) -> Product or NotFound:
+pub func Lookup(id) -> Product or NotFound:
     reads: published products only
 ```
 
 **`cart.speco`**
 
 ```text
+#cart
+
 import "catalog.speco"
 
-type CartItem:
+pub type CartItem:
     product catalog.Product
     quantity integer >= 1
 
-func Add(id) -> CartItem or NotFound:
+pub func Add(id) -> CartItem or NotFound:
     writes: current user's cart
 
     use catalog.Lookup(id)
@@ -182,22 +230,24 @@ func Add(id) -> CartItem or NotFound:
 
 The prefix answers a review question at the point of use. To check which products can enter a cart, follow `catalog.Lookup` to the rule in `catalog.speco`.
 
-- Put imports at the top of the file, one per line. Use a quoted path relative to the importing file.
+- Put imports immediately below the package heading, one per line. Use a quoted path relative to the importing file.
 - By default, drop the directory and the `.speco` suffix. For example, `import "shop/catalog.speco"` gives the prefix `catalog`.
 - For a shorter name or a collision, put an alias before the path. With `import stock "shop/catalog.speco"`, write `stock.Product` and `stock.Lookup(id)`.
-- Keep named contexts in the path. A function inside `Public:` becomes `catalog.Public.Lookup(id)`.
-- A prefix is local to the importing file. Import each file you reference directly. Referenced declarations keep their own enclosing rules. Those rules do not spread to unrelated declarations in the importing file.
+- Keep named contexts in the path. A function inside `Seasonal:` becomes `catalog.Seasonal.Lookup(id)`.
+- An import prefix is local to the importing file. Aliases never change visibility. Import each file you reference directly. Referenced declarations keep their own enclosing rules. Those rules do not spread to unrelated declarations in the importing file.
 
 ### Notation
 
 | Form | Read as |
 | --- | --- |
-| `func Main(...)` in `<name>.main.speco` | Entry point for the named program |
+| `#booking` | Package shared by files with this heading |
+| `pkg func Main(...)` in `<name>.main.speco` | Entry point for the named program |
 | `import "catalog.speco"` | Refer to another file through `catalog.` |
 | `import stock "catalog.speco"` | Use `stock.` as the local prefix |
-| `type Name:` | A data model |
-| `func Name(inputs) -> output:` | An operation with a stated result |
-| `func Name(inputs):` | An operation whose result is left open |
+| `pub type Name:` | Public data model |
+| `pkg type Name:` | Package-internal data model |
+| `pub func Name(inputs) -> output:` | Public operation with a stated result |
+| `pkg func Name(inputs):` | Package-internal operation with an inferred result |
 | `Heading:` | A context or group of related rules |
 | `key: value` | A property, constraint or derived value |
 | `condition -> outcome` | The required result in this case |
@@ -217,9 +267,9 @@ The prefix answers a review question at the point of use. To check which product
 - A complete one-line declaration needs no trailing colon.
 
 ```text
-func IsEven(n) -> true if n is divisible by 2
+pub func IsEven(n) -> true if n is divisible by 2
 
-func Reverse(items) -> reversed copy:
+pub func Reverse(items) -> reversed copy:
     preserve the original order of the input
 ```
 
@@ -228,11 +278,11 @@ func Reverse(items) -> reversed copy:
 Read the signature as the caller's view. Inputs name what the caller supplies. The output may be a type, a description or a set of alternatives. Include units, precision or representation when a different choice would surprise a caller.
 
 ```text
-func Distance(a, b Point) -> metres:
+pub func Distance(a, b Point) -> metres:
     straight-line distance in the plane
     absolute error at most 1 mm
 
-func ClearHistory() -> void:
+pub func ClearHistory() -> void:
     deletes: current user's search history
     requires confirmation
 ```
@@ -254,14 +304,14 @@ A short operation may need just one sentence. If several lines share a qualifier
 ### Data models
 
 ```text
-type OrderItem:
+pub type OrderItem:
     productID
     quantity integer >= 1
     unitPriceCents integer >= 0
 
     subtotalCents: quantity * unitPriceCents
 
-type Order:
+pub type Order:
     id UUID
     items []OrderItem
     note string?
@@ -285,11 +335,11 @@ Reports:
     access: members of the current workspace
     timezone: UTC
 
-    func Daily(day) -> report:
+    pub func Daily(day) -> report:
         reads: current workspace's events
         include events on that calendar day
 
-    func Preview(day, zone) -> report:
+    pkg func Preview(day, zone) -> report:
         reads: current workspace's events
         override timezone: zone
         include events on that calendar day
@@ -304,7 +354,7 @@ Use a parameter when the caller chooses a value. Use context when a value comes 
 Put observable interactions near the top. Name the resource and its scope. Useful verbs include `reads`, `writes`, `deletes`, `sends` and `calls`.
 
 ```text
-func Move(item, destination) -> item and notification status or error:
+pub func Move(item, destination) -> item and notification status or error:
     writes: source and destination folders
     sends: move notification to the item owner after commit
 
@@ -345,7 +395,7 @@ Sibling requirements apply together. Their position on the page alone does not p
 - When several cases could match but exactly one should win, state the priority.
 
 ```text
-func DeliveryFee(weightGrams) -> cents or error:
+pub func DeliveryFee(weightGrams) -> cents or error:
     first matching rule:
         weightGrams <= 0 -> InvalidWeight
         weightGrams <= 500 -> 300
@@ -371,7 +421,7 @@ Examples constrain the cases shown. They do not define every other case. If an e
 | `proposed` | A suggested resolution awaiting approval |
 
 ```text
-func Compress(data) -> bytes:
+pub func Compress(data) -> bytes:
     lossless, deterministic within a release
     compatible with zstd
     output must decode without an external dictionary
@@ -389,7 +439,7 @@ When two implementations meet the requirements, prefer the smaller output even i
 
 A reviewer can use three passes.
 
-1. **Interface.** Scan declarations and inherited context. Which callers or stored values could be affected?
+1. **Interface.** Scan the `pub` declarations, changes in visibility and inherited context. Which callers or stored values could be affected?
 2. **Consequences.** Check writes, permissions, external calls and failure outcomes. What can change even when the operation reports an error?
 3. **Evidence.** Compare changed requirements with examples, tests or proofs. Identify untested cases and assumptions introduced by the implementation.
 
