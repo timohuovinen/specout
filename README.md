@@ -14,7 +14,7 @@ func Sort(values) -> ascending:
     prefer speed
 ```
 
-[Example](#start-with-one-file) · [Review a change](#review-a-change) · [Conventions](#conventions) · [Evidence](#evidence) · [Multiple files](#multiple-files) · [Checklist](#review-checklist)
+[Example](#start-with-one-file) · [Review a change](#review-a-change) · [Conventions](#conventions) · [Evidence](#evidence) · [Multiple files](#multiple-files) · [Coding agents](#working-with-a-coding-agent)
 
 ## Start with one file
 
@@ -62,9 +62,9 @@ A user asks for an existing bookmark to move to the top when they save it again.
 +        savedAt = current time
 ```
 
-**Example: Two saves can share a timestamp.** 
+**Two saves can share a timestamp.** Save `/a` then `/z` in the same clock tick. The URL tie-breaker still puts `/a` first.
 
-States the behaviour directly and updates both operations.
+State the required order in both operations.
 
 ```diff
  pub func Save(url, newTitle) -> Bookmark:
@@ -87,7 +87,7 @@ A Specout document is a proposal made up of decisions. State them directly. Keep
 
 ### Visual landmarks
 
-Pick the conventions that help readers find their way around. Use them consistently within a project.
+All conventions are optional. Pick the ones that help your team and use them consistently.
 
 | To help readers find | Try |
 | --- | --- |
@@ -198,6 +198,8 @@ Check that the model includes the steps between checking availability and record
 
 For a proof, name the guarantee and what the proof must cover. For example, `prove SortByTime preserves the count of every input event for all valid inputs`. Review the assumptions and whether the proof covers the model, the implementation or the emitted code. Keep tests, models and proofs alongside the implementation.
 
+## Multiple files
+
 ### Packages and visibility
 
 A heading such as `#booking` names a package. Files with the same heading can share package-internal declarations. Behavioural defaults stay local to each file.
@@ -250,13 +252,17 @@ Use `<name>.main.spec` to identify each independently started program. Several c
 | `lookup.main.spec` | `func Lookup(args) -> exit code` |
 | `reservations.spec` | Shared booking behaviour |
 
-### Working with a coding agent
+## Working with a coding agent
 
 Give the agent the relevant `.spec` files and a short instruction.
 
 > Summarise the observable changes. Flag conflicts or missing decisions that affect users, data or permissions before implementing them. Choose implementation details using the project’s conventions. For each changed rule, report what you checked and any gaps.
 
 For the bookmark change, look for a check where two saves share a timestamp. A passing test with different timestamps misses the point.
+
+## Contributing
+
+To suggest a change to Specout, see [Contributing to Specout](CONTRIBUTING.md).
 
 ## Attribution and licence
 
