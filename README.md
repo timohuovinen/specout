@@ -1,6 +1,8 @@
-# Specdown
+# Specout
 
-**Specification Markdown** for software that humans review and AI agents implement.
+**Spec out what matters.**
+
+Specout combines familiar programming syntax with plain language so humans can review software behaviour quickly and AI agents can choose how to implement it.
 
 ```text
 func Compress(data) -> bytes:
@@ -11,13 +13,13 @@ func Compress(data) -> bytes:
 
 Four lines tell you what goes in, what comes out and which trade-off is acceptable. A smaller file is worth a slower run. Lost data is a bug.
 
-**Optimise for human review speed.** Specdown is a writing convention. Use plain text or Markdown, a few familiar visual cues and as much plain language as the decision needs. No compiler, plugin or particular coding agent is required.
+**Optimise for human review speed.** Write specs as plain text in `.speco` files. Specout is a convention you can use with any editor or coding agent.
 
 [Quick start](#start-with-one-file) · [Review a change](#review-a-change) · [Specification](#specification) · [Notation](#notation)
 
 ## Start with one file
 
-Save this example as `bookmarks.specd`. Copy the text directly, starting with `Bookmarks:`. No Markdown fences are needed in a `.specd` file.
+Save this example as `bookmarks.speco`. Copy the text directly, starting with `Bookmarks:`.
 
 ```text
 Bookmarks:
@@ -90,55 +92,30 @@ A useful review asks whether the timestamp collision is covered. A passing test 
 
 ## Specification
 
-**Draft 0.4** · [Files](#files-and-markdown) · [Entry points](#entry-points) · [Imports](#file-imports) · [Notation](#notation) · [Functions](#functions) · [Data models](#data-models) · [Scope](#context-and-scope) · [Effects and failures](#effects-and-failures) · [Order](#order-and-alternatives) · [Preferences](#requirements-and-freedom) · [Review](#reviewing-an-implementation)
+**Draft 0.4** · [Files](#files) · [Entry points](#entry-points) · [Imports](#file-imports) · [Notation](#notation) · [Functions](#functions) · [Data models](#data-models) · [Scope](#context-and-scope) · [Effects and failures](#effects-and-failures) · [Order](#order-and-alternatives) · [Preferences](#requirements-and-freedom) · [Review](#reviewing-an-implementation)
 
 The examples use English and four spaces per level. The rules below help two readers recognise when they disagree.
 
-### Files and Markdown
+### Files
 
-Choose the format that makes the feature easiest to review.
+Use `.speco` for every Specout file. Each file contains plain text with indentation for scope.
 
-| File | When to use it |
+| Filename | Purpose |
 | --- | --- |
-| `bookmarks.specd` | Plain text with indentation, as in the [quick start](#start-with-one-file) |
-| `search.spec.md` | Markdown with headings, links or tables alongside the same notation |
+| `catalog.speco` | Shared types, functions and rules |
+| `api.main.speco` | Entry point for the API service |
+| `lookup.main.speco` | Entry point for a command-line lookup |
 
-For example, the complete contents of `search.spec.md` could look like this.
-
-````markdown
-# Search
-
-## Find a match
-
-```text
-func FindFirst(values, query) -> index or NotFound:
-    zero-based, exact match
-
-    examples:
-        (["a", "b", "a"], "a") -> 0
-        ([], "a") -> NotFound
-```
-````
-
-- Use Markdown headings for navigation and links. Place declarations in fenced `text` blocks so Markdown preserves line breaks, arrows and indentation.
-- Indentation sets scope in both formats. Each fence starts a new top level. Keep a parent and its children together.
-- Outside a block, use prose for context and rationale. If a table or another file defines a rule, name it explicitly inside the block, for example `apply the Delivery fees table below`.
-- Headings, links and directory names alone do not add requirements. If a project has shared rules, state which features they cover.
+Keep related rules together. Use [imports](#file-imports) to refer to another file. Files in the same directory do not automatically share rules.
 
 ### Entry points
 
-Use **`<name>.main.specd`** for each independently started program. Put one top-level **`func Main(...)`** after its imports. The filename tells a reviewer where to start reading. The signature tells them what starts the work and what comes back.
+Use **`<name>.main.speco`** for each independently started program. Put one top-level **`func Main(...)`** after its imports. The filename tells a reviewer where to start reading. The signature tells them what starts the work and what comes back.
 
-| File in the same folder | Role |
-| --- | --- |
-| `api.main.specd` | Start the HTTP service |
-| `lookup.main.specd` | Run one lookup from the command line |
-| `catalog.specd` | Share the product model and lookup rules |
-
-**`api.main.specd`**
+**`api.main.speco`**
 
 ```text
-import "catalog.specd"
+import "catalog.speco"
 
 func Main(port):
     listen for HTTP requests on port
@@ -149,10 +126,10 @@ func Main(port):
         missing -> 404
 ```
 
-**`lookup.main.specd`**
+**`lookup.main.speco`**
 
 ```text
-import "catalog.specd"
+import "catalog.speco"
 
 func Main(id) -> exit code:
     use catalog.Lookup(id)
@@ -162,9 +139,8 @@ func Main(id) -> exit code:
 
 Both entry points use the same [catalogue rules](#file-imports). The command runs without starting the server. An HTTP route belongs to the running service and needs no separate entry file.
 
-- Select an entry point by its path, for example `shop/lookup.main.specd`. Each file has its own `Main`, so names never compete across files.
+- Select an entry point by its path, for example `shop/lookup.main.speco`. Each file has its own `Main`, so names never compete across files.
 - If several entry points are present, there is no implicit default. Name the one you want in the task or document a project default.
-- In Markdown, use `<name>.main.spec.md`. Choose one format per entry point.
 - Imports never imply startup. Put shared definitions in ordinary files so their behaviour is easy to review in one place.
 
 Like imports, this is a convention for readers and agents. It needs no launcher or compiler.
@@ -173,7 +149,7 @@ Like imports, this is a convention for readers and agents. It needs no launcher 
 
 When a feature spans files, use an explicit `import` to show where a name comes from. This is an optional reading convention. No resolver or compiler enforces it.
 
-**`catalog.specd`**
+**`catalog.speco`**
 
 ```text
 type Product:
@@ -185,10 +161,10 @@ func Lookup(id) -> Product or NotFound:
     reads: published products only
 ```
 
-**`cart.specd`**
+**`cart.speco`**
 
 ```text
-import "catalog.specd"
+import "catalog.speco"
 
 type CartItem:
     product catalog.Product
@@ -204,21 +180,21 @@ func Add(id) -> CartItem or NotFound:
         return the updated item
 ```
 
-The prefix answers a review question at the point of use. To check which products can enter a cart, follow `catalog.Lookup` to the rule in `catalog.specd`.
+The prefix answers a review question at the point of use. To check which products can enter a cart, follow `catalog.Lookup` to the rule in `catalog.speco`.
 
 - Put imports at the top of the file, one per line. Use a quoted path relative to the importing file.
-- By default, drop the directory and the full `.specd` or `.spec.md` suffix. Both `"shop/catalog.specd"` and `"shop/catalog.spec.md"` give the prefix `catalog`.
-- For a shorter name or a collision, put an alias before the path. With `import stock "shop/catalog.specd"`, write `stock.Product` and `stock.Lookup(id)`.
+- By default, drop the directory and the `.speco` suffix. For example, `import "shop/catalog.speco"` gives the prefix `catalog`.
+- For a shorter name or a collision, put an alias before the path. With `import stock "shop/catalog.speco"`, write `stock.Product` and `stock.Lookup(id)`.
 - Keep named contexts in the path. A function inside `Public:` becomes `catalog.Public.Lookup(id)`.
-- A prefix is local to the importing file, including its later Markdown fences. Import each file you reference directly. Referenced declarations keep their own enclosing rules. Those rules do not spread to unrelated declarations in the importing file.
+- A prefix is local to the importing file. Import each file you reference directly. Referenced declarations keep their own enclosing rules. Those rules do not spread to unrelated declarations in the importing file.
 
 ### Notation
 
 | Form | Read as |
 | --- | --- |
-| `func Main(...)` in `<name>.main.specd` | Entry point for the named program |
-| `import "catalog.specd"` | Refer to another file through `catalog.` |
-| `import stock "catalog.specd"` | Use `stock.` as the local prefix |
+| `func Main(...)` in `<name>.main.speco` | Entry point for the named program |
+| `import "catalog.speco"` | Refer to another file through `catalog.` |
+| `import stock "catalog.speco"` | Use `stock.` as the local prefix |
 | `type Name:` | A data model |
 | `func Name(inputs) -> output:` | An operation with a stated result |
 | `func Name(inputs):` | An operation whose result is left open |
@@ -427,4 +403,4 @@ Show a short example where two reasonable readers would implement different beha
 
 ## Attribution and licence
 
-The Specdown documentation and examples are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). When sharing or adapting them, credit the creators, link to the original and the licence, and indicate any changes. You can use the convention in your own software without adopting this licence for that software.
+The Specout documentation and examples are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). When sharing or adapting them, credit the creators, link to the [original](https://github.com/timohuovinen/specout) and the licence, and indicate any changes. You can use the convention in your own software without adopting this licence for that software.
