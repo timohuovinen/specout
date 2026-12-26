@@ -90,7 +90,7 @@ A useful review asks whether the timestamp collision is covered. A passing test 
 
 ## Specification
 
-**Draft 0.4** · [Files](#files-and-markdown) · [Notation](#notation) · [Functions](#functions) · [Data models](#data-models) · [Scope](#context-and-scope) · [Effects and failures](#effects-and-failures) · [Order](#order-and-alternatives) · [Preferences](#requirements-and-freedom) · [Review](#reviewing-an-implementation)
+**Draft 0.4** · [Files](#files-and-markdown) · [Entry points](#entry-points) · [Imports](#file-imports) · [Notation](#notation) · [Functions](#functions) · [Data models](#data-models) · [Scope](#context-and-scope) · [Effects and failures](#effects-and-failures) · [Order](#order-and-alternatives) · [Preferences](#requirements-and-freedom) · [Review](#reviewing-an-implementation)
 
 The examples use English and four spaces per level. The rules below help two readers recognise when they disagree.
 
@@ -111,8 +111,8 @@ For example, the complete contents of `search.spec.md` could look like this.
 ## Find a match
 
 ```text
-func Reverse(items) -> reversed copy:
-    preserve the original order of the input
+func FindFirst(values, query) -> index or NotFound:
+    zero-based, exact match
 
     examples:
         (["a", "b", "a"], "a") -> 0
@@ -125,10 +125,100 @@ func Reverse(items) -> reversed copy:
 - Outside a block, use prose for context and rationale. If a table or another file defines a rule, name it explicitly inside the block, for example `apply the Delivery fees table below`.
 - Headings, links and directory names alone do not add requirements. If a project has shared rules, state which features they cover.
 
+### Entry points
+
+Use **`<name>.main.specd`** for each independently started program. Put one top-level **`func Main(...)`** after its imports. The filename tells a reviewer where to start reading. The signature tells them what starts the work and what comes back.
+
+| File in the same folder | Role |
+| --- | --- |
+| `api.main.specd` | Start the HTTP service |
+| `lookup.main.specd` | Run one lookup from the command line |
+| `catalog.specd` | Share the product model and lookup rules |
+
+**`api.main.specd`**
+
+```text
+import "catalog.specd"
+
+func Main(port):
+    listen for HTTP requests on port
+
+    GET /products/{id}:
+        use catalog.Lookup(id)
+        found -> 200 with product as JSON
+        missing -> 404
+```
+
+**`lookup.main.specd`**
+
+```text
+import "catalog.specd"
+
+func Main(id) -> exit code:
+    use catalog.Lookup(id)
+    found -> print product as JSON, exit 0
+    missing -> print NotFound to stderr, exit 1
+```
+
+Both entry points use the same [catalogue rules](#file-imports). The command runs without starting the server. An HTTP route belongs to the running service and needs no separate entry file.
+
+- Select an entry point by its path, for example `shop/lookup.main.specd`. Each file has its own `Main`, so names never compete across files.
+- If several entry points are present, there is no implicit default. Name the one you want in the task or document a project default.
+- In Markdown, use `<name>.main.spec.md`. Choose one format per entry point.
+- Imports never imply startup. Put shared definitions in ordinary files so their behaviour is easy to review in one place.
+
+Like imports, this is a convention for readers and agents. It needs no launcher or compiler.
+
+### File imports
+
+When a feature spans files, use an explicit `import` to show where a name comes from. This is an optional reading convention. No resolver or compiler enforces it.
+
+**`catalog.specd`**
+
+```text
+type Product:
+    id
+    name
+    priceCents integer >= 0
+
+func Lookup(id) -> Product or NotFound:
+    reads: published products only
+```
+
+**`cart.specd`**
+
+```text
+import "catalog.specd"
+
+type CartItem:
+    product catalog.Product
+    quantity integer >= 1
+
+func Add(id) -> CartItem or NotFound:
+    writes: current user's cart
+
+    use catalog.Lookup(id)
+    when missing -> NotFound, cart unchanged
+    otherwise:
+        add one unit to the cart
+        return the updated item
+```
+
+The prefix answers a review question at the point of use. To check which products can enter a cart, follow `catalog.Lookup` to the rule in `catalog.specd`.
+
+- Put imports at the top of the file, one per line. Use a quoted path relative to the importing file.
+- By default, drop the directory and the full `.specd` or `.spec.md` suffix. Both `"shop/catalog.specd"` and `"shop/catalog.spec.md"` give the prefix `catalog`.
+- For a shorter name or a collision, put an alias before the path. With `import stock "shop/catalog.specd"`, write `stock.Product` and `stock.Lookup(id)`.
+- Keep named contexts in the path. A function inside `Public:` becomes `catalog.Public.Lookup(id)`.
+- A prefix is local to the importing file, including its later Markdown fences. Import each file you reference directly. Referenced declarations keep their own enclosing rules. Those rules do not spread to unrelated declarations in the importing file.
+
 ### Notation
 
 | Form | Read as |
 | --- | --- |
+| `func Main(...)` in `<name>.main.specd` | Entry point for the named program |
+| `import "catalog.specd"` | Refer to another file through `catalog.` |
+| `import stock "catalog.specd"` | Use `stock.` as the local prefix |
 | `type Name:` | A data model |
 | `func Name(inputs) -> output:` | An operation with a stated result |
 | `func Name(inputs):` | An operation whose result is left open |
@@ -139,7 +229,7 @@ func Reverse(items) -> reversed copy:
 | `[]Type`, `Type?`, `A \| B` | A collection, an optional value, alternatives |
 | `// comment` | A note for readers with no behavioural force |
 
-Only `type` and `func` introduce declarations. Other labels draw their meaning from ordinary language and their enclosing block. Use the same label for the same concept throughout a project.
+`type` and `func` introduce local definitions. `import` names an external context. Other labels draw their meaning from ordinary language and their enclosing block. Use the same label for the same concept throughout a project.
 
 #### Layout
 
