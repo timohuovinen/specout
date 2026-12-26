@@ -32,13 +32,15 @@ pub struct Bookmark:
     title
     savedAt
 
-pub func Save(url, title) -> Bookmark:
+pub func Save(url, newTitle) -> Bookmark:
     writes current user's bookmarks
 
     when the exact URL already exists:
-        update the title
-        keep the original savedAt
-    otherwise create a bookmark with the current time
+        title = newTitle
+        savedAt = original savedAt
+    otherwise create a bookmark:
+        title = newTitle
+        savedAt = current time
 
     failure -> SaveFailed, bookmarks unchanged
 
@@ -57,9 +59,9 @@ A user asks for an existing bookmark to move to the top when they save it again.
 
 ```diff
      when the exact URL already exists:
-         update the title
--        keep the original savedAt
-+        set savedAt to the current time
+         title = newTitle
+-        savedAt = original savedAt
++        savedAt = current time
 ```
 
 **Two saves can share a timestamp.** Save two existing bookmarks, `/a` then `/z`, in the same clock tick. The URL tie-breaker still puts `/a` first.
@@ -67,7 +69,7 @@ A user asks for an existing bookmark to move to the top when they save it again.
 A better change states the behaviour directly and updates both operations.
 
 ```diff
- pub func Save(url, title) -> Bookmark:
+ pub func Save(url, newTitle) -> Bookmark:
      writes current user's bookmarks
 +    every successful save moves the bookmark to first place
 
@@ -93,6 +95,7 @@ Pick the conventions that help readers find their way around. Use them consisten
 | --- | --- |
 | Data and relationships | `struct Order` |
 | An operation and its result | `func Total(order) -> cents` |
+| A value or setting | `savedAt = current time` |
 | A decision for one case | `empty order -> 0` |
 | Rules that belong together | A heading ending in `:` with indented lines below |
 | A note explaining why | `//` followed by the explanation |
@@ -119,10 +122,10 @@ Here the unit matters. Storage layout and the choice to cache the total are left
 Put shared rules at the top of the file. Indent a smaller group when only some operations share a rule. Make exceptions visible where they apply.
 
 ```text
-timezone UTC
+timezone = UTC
 
 Shop reports:
-    override timezone Europe/Amsterdam
+    override timezone = Europe/Amsterdam
 
     func DailySales(day) -> sales on that local day
     func DailyReturns(day) -> returns on that local day
