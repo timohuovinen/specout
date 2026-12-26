@@ -4,9 +4,7 @@
 
 Specout is a convention for writing software behaviour in pseudocode. Humans can scan the decisions quickly and AI agents can choose how to implement them.
 
-A `.spec` file can contain **any pseudocode**. There is no compiler, required grammar or list of reserved words. Use familiar patterns where they help a reader.
-
-**Every additional convention must reduce human review effort.**
+A `.spec` file can contain **any pseudocode**. There is no compiler, required grammar or list of reserved words.
 
 ```text
 func Sort(values) -> ascending:
@@ -20,7 +18,7 @@ func Sort(values) -> ascending:
 
 ## Start with one file
 
-Save this as `bookmarks.spec` alongside the code it describes.
+Save this as `bookmarks.spec`.
 
 ```text
 #bookmarks
@@ -64,9 +62,9 @@ A user asks for an existing bookmark to move to the top when they save it again.
 +        savedAt = current time
 ```
 
-**Two saves can share a timestamp.** Save two existing bookmarks, `/a` then `/z`, in the same clock tick. The URL tie-breaker still puts `/a` first.
+**Example: Two saves can share a timestamp.** 
 
-A better change states the behaviour directly and updates both operations.
+States the behaviour directly and updates both operations.
 
 ```diff
  pub func Save(url, newTitle) -> Bookmark:
@@ -100,11 +98,11 @@ Pick the conventions that help readers find their way around. Use them consisten
 | Rules that belong together | A heading ending in `:` with indented lines below |
 | A note explaining why | `//` followed by the explanation |
 
-Use a colon to open a block. A single line like `writes current user's bookmarks` reads naturally without one. Keep independent decisions on separate lines so a diff shows exactly what changed.
+Use a colon to open a block. Keep independent decisions on separate lines so a diff shows exactly what changed.
 
 ### Data and results
 
-Use as much detail as the reader needs to distinguish correct behaviour from a bug.
+Use as much detail as the reader needs to distinguish correct behaviour.
 
 ```text
 struct Order:
@@ -200,10 +198,6 @@ Check that the model includes the steps between checking availability and record
 
 For a proof, name the guarantee and what the proof must cover. For example, `prove SortByTime preserves the count of every input event for all valid inputs`. Review the assumptions and whether the proof covers the model, the implementation or the emitted code. Keep tests, models and proofs alongside the implementation.
 
-## Multiple files
-
-Use these conventions when a reviewer needs to trace a dependency, see an interface boundary or find where a program starts.
-
 ### Packages and visibility
 
 A heading such as `#booking` names a package. Files with the same heading can share package-internal declarations. Behavioural defaults stay local to each file.
@@ -225,7 +219,7 @@ pkg func CheckAvailability(room, date) -> bool:
     true when no reservation exists for that room and date
 ```
 
-Use `pub` for declarations other packages may rely on and `pkg` for those kept within the package. When this distinction matters, mark each declaration so a change in visibility stands out in a diff. Describe user permissions separately.
+Use `pub` for declarations other packages may rely on and `pkg` for those kept within the package. When this distinction matters, mark each declaration so a change in visibility stands out in a diff.
 
 ### Imports
 
@@ -256,12 +250,6 @@ Use `<name>.main.spec` to identify each independently started program. Several c
 | `lookup.main.spec` | `func Lookup(args) -> exit code` |
 | `reservations.spec` | Shared booking behaviour |
 
-## Review checklist
-
-1. **Interface** — Which callers, inputs or stored values are affected? Check shared rules and exceptions.
-2. **Consequences** — Whose data can change? What happens on failure, retry or simultaneous calls?
-3. **Evidence** — Which example would catch a plausible mistake? What did the checks cover and what remains unchecked?
-
 ### Working with a coding agent
 
 Give the agent the relevant `.spec` files and a short instruction.
@@ -269,10 +257,6 @@ Give the agent the relevant `.spec` files and a short instruction.
 > Summarise the observable changes. Flag conflicts or missing decisions that affect users, data or permissions before implementing them. Choose implementation details using the project’s conventions. For each changed rule, report what you checked and any gaps.
 
 For the bookmark change, look for a check where two saves share a timestamp. A passing test with different timestamps misses the point.
-
-## Contributing
-
-Show a short example where two reasonable readers would implement different behaviour. Suggest the smallest change that helps them agree.
 
 ## Attribution and licence
 
