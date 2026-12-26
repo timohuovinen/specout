@@ -252,14 +252,6 @@ Use `<name>.main.spec` to identify each independently started program. Several c
 | `lookup.main.spec` | `func Lookup(args) -> exit code` |
 | `reservations.spec` | Shared booking behaviour |
 
-## Working with a coding agent
-
-Give the agent the relevant `.spec` files and a short instruction.
-
-> Summarise the observable changes. Flag conflicts or missing decisions that affect users, data or permissions before implementing them. Choose implementation details using the project’s conventions. For each changed rule, report what you checked and any gaps.
-
-For the bookmark change, look for a check where two saves share a timestamp. A passing test with different timestamps misses the point.
-
 ## Contributing
 
 To suggest a change to Specout, see [Contributing to Specout](CONTRIBUTING.md).
