@@ -5,13 +5,16 @@
 Specout combines familiar programming syntax with plain language so humans can review software behaviour quickly and AI agents can choose how to implement it.
 
 ```text
-pub func Compress(data) -> bytes:
-    lossless, deterministic
-    compatible with zstd
-    prefer size > speed
+#reports
+
+timezone: UTC
+
+pub func DailySales(day) -> report:
+    override timezone: Europe/Amsterdam
+    include sales made on that local calendar day
 ```
 
-The signature and three rules tell you what goes in, what comes out and which trade-off is acceptable. A smaller file is worth a slower run. Lost data is a bug.
+Reports use UTC by default. Daily sales follow the Amsterdam shop’s calendar. A sale at 23:30 UTC on 31 December 2026 counts towards **1 January 2027** in the daily sales report.
 
 **Optimise for human review speed.** Write specs as plain text in `.speco` files. Specout is a convention you can use with any editor or coding agent.
 
