@@ -7,10 +7,10 @@ Specout combines familiar programming syntax with plain language so humans can r
 ```text
 #reports
 
-timezone: UTC
+timezone UTC
 
 pub func DailySales(day) -> report:
-    override timezone: Europe/Amsterdam
+    override timezone Europe/Amsterdam
     include sales made on that local calendar day
 ```
 
@@ -27,7 +27,7 @@ Save this example as `bookmarks.speco`. Copy the text directly, starting with `#
 ```text
 #bookmarks
 
-access: signed-in user only
+requires sign-in
 
 pub struct Bookmark:
     url
@@ -35,7 +35,7 @@ pub struct Bookmark:
     savedAt
 
 pub func Save(url, title) -> Bookmark:
-    writes: current user's bookmarks
+    writes current user's bookmarks
 
     when the exact URL already exists:
         update the title
@@ -48,7 +48,7 @@ pub func Save(url, title) -> Bookmark:
         report SaveFailed
 
 pub func List() -> []Bookmark:
-    reads: current user's bookmarks
+    reads current user's bookmarks
 
     newest first by savedAt
     break ties by URL in ascending byte order
@@ -73,11 +73,11 @@ A better change states the behaviour directly and updates both operations.
 
 ```diff
  pub func Save(url, title) -> Bookmark:
-     writes: current user's bookmarks
+     writes current user's bookmarks
 +    every successful save moves the bookmark to first place
 
  pub func List() -> []Bookmark:
-     reads: current user's bookmarks
+     reads current user's bookmarks
 
 -    newest first by savedAt
 -    break ties by URL in ascending byte order
@@ -137,8 +137,8 @@ pub struct Reservation:
     date
 
 pub func Reserve(room, date) -> Reservation or Unavailable:
-    reads: reservations for this room and date
-    writes: reservations
+    reads reservations for this room and date
+    writes reservations
 
     atomic:
         when CheckAvailability(room, date) is false -> Unavailable
@@ -149,7 +149,7 @@ pub func Reserve(room, date) -> Reservation or Unavailable:
         a call returning Unavailable makes no changes
 
 pkg func CheckAvailability(room, date) -> bool:
-    reads: reservations for this room and date
+    reads reservations for this room and date
     true exactly when no reservation exists for that room and date
 ```
 
@@ -216,7 +216,7 @@ pub struct Product:
     priceCents integer >= 0
 
 pub func Lookup(id) -> Product or NotFound:
-    reads: published products only
+    reads published products only
 ```
 
 **`cart.speco`**
@@ -231,7 +231,7 @@ pub struct CartItem:
     quantity integer >= 1
 
 pub func Add(id) -> CartItem or NotFound:
-    writes: current user's cart
+    writes current user's cart
 
     use catalog.Lookup(id)
     when missing -> NotFound, cart unchanged
@@ -261,7 +261,9 @@ The prefix answers a review question at the point of use. To check which product
 | `pub func Name(inputs) -> output:` | Public operation with a stated result |
 | `pkg func Name(inputs):` | Package-internal operation with an inferred result |
 | `Heading:` | An optional group of related rules within the current scope |
-| `key: value` | A property, constraint or derived value |
+| `timezone UTC` | A single-line setting |
+| `writes reservations` | An observable effect |
+| `total = sum of subtotals` | A derived value |
 | `condition -> outcome` | The required result in this case |
 | `field Type` | A field with an explicit type |
 | `[]Type`, `Type?`, `A \| B` | A collection, an optional value, alternatives |
@@ -271,12 +273,11 @@ Specout has five structural keywords. `import` names a dependency, `pub` and `pk
 
 #### Layout
 
-- End a line with a colon when children follow. Keep a single property on one line.
+- Use a colon only to introduce an indented block. Write single-line rules directly, such as `reads published products` or `requires sign-in`.
 - Indent children consistently. A return to the previous indentation closes a block.
 - Use blank lines to separate concerns. They never change scope.
 - Use `//` for notes on their own line or after whitespace at the end of a rule. The slashes in `https://` are part of the URL.
 - Keep one decision per line when it might change independently.
-- A complete one-line declaration needs no trailing colon.
 
 ```text
 pub func IsEven(n) -> true if n is divisible by 2
@@ -295,7 +296,7 @@ pub func Distance(a, b Point) -> metres:
     absolute error at most 1 mm
 
 pub func ClearHistory() -> void:
-    deletes: current user's search history
+    deletes current user's search history
     requires confirmation
 ```
 
@@ -323,7 +324,7 @@ pub struct OrderItem:
     quantity integer >= 1
     unitPriceCents integer >= 0
 
-    subtotalCents: quantity * unitPriceCents
+    subtotalCents = quantity * unitPriceCents
 
 pub struct Order:
     id UUID
@@ -331,7 +332,7 @@ pub struct Order:
     note string?
     status draft | submitted | cancelled
 
-    totalCents: sum of item subtotals in cents
+    totalCents = sum of item subtotals in cents
 
     invariants:
         submitted orders contain at least one item
@@ -351,16 +352,16 @@ For example, `bookmarks.speco` could grow to support shared bookmarks.
 ```text
 #bookmarks
 
-access: signed-in users only
+requires sign-in
 
 Personal:
-    access: bookmark owner only
+    requires bookmark ownership
 
     pub func Save(url, title) -> Bookmark
     pub func Delete(id)
 
 Shared:
-    access: editors of the current workspace only
+    requires editor access to the current workspace
 
     pub func Publish(bookmark)
     pub func Unpublish(id)
@@ -374,7 +375,7 @@ All five operations require sign-in. Only the owner can delete a personal bookma
 **Groups share rules without creating namespaces.** After `import "bookmarks.speco"`, callers use `bookmarks.Save(url, title)` and `bookmarks.Publish(bookmark)`. Renaming a group leaves those references intact. Moving a function between groups can change who may use it, so review the inherited rules whenever indentation changes.
 
 - Give declarations distinct names within a file. If two groups need a `Save` operation, use more specific names or separate files with distinct import prefixes.
-- A child adds to the rules it inherits. To replace a rule, name it explicitly, for example `override timezone: Europe/Amsterdam` under a file-level `timezone: UTC`. Flag conflicting rules and review any relaxation of access, privacy or correctness guarantees.
+- A child adds to the rules it inherits. To replace a rule, name it explicitly, for example `override timezone Europe/Amsterdam` under a file-level `timezone UTC`. Flag conflicting rules and review any relaxation of access, privacy or correctness guarantees.
 - Use parameters for values the caller chooses. State where contextual values such as the current workspace come from when that affects behaviour.
 
 ### Guarantees
@@ -383,8 +384,8 @@ State what a caller may rely on. For a simple operation, a single sentence can b
 
 ```text
 pub func SortByTime(events):
-    modifies: events only, in place
-    requires: every event has a valid timestamp
+    modifies events only, in place
+    requires a valid timestamp on every event
 
     ensures:
         timestamps are in nondecreasing order
@@ -410,8 +411,8 @@ Put observable interactions near the top. Name the resource and its scope. Usefu
 
 ```text
 pub func Move(item, destination) -> item and notification status or error:
-    writes: source and destination folders
-    sends: move notification to the item owner after commit
+    writes source and destination folders
+    sends a move notification to the item owner after commit
 
     before revealing or moving the item:
         check that caller can edit both folders
@@ -445,8 +446,8 @@ Name services by what they provide. Use `only` to make the list exhaustive, incl
 
 ```text
 pub func IsExpired(session) -> bool:
-    needs: clock
-    effects: read the clock only
+    needs a clock
+    reads only the clock
 
     true when current time >= session.expiresAt
 
@@ -463,7 +464,7 @@ Describe what callers can observe when work overlaps. State which changes happen
 
 ```text
 pub func LoadPreviews(ids) -> previews or error:
-    reads: preview store only
+    reads preview store only
     preserve input order, including repeated IDs
 
     on first failure:
@@ -521,7 +522,7 @@ pub func Compress(data) -> bytes:
     ensures:
         for every input, decoding the result restores the exact original bytes
 
-    target: compress the project benchmark corpus in under 2s on the CI runner
+    target under 2s to compress the project benchmark corpus on the CI runner
     prefer size > speed
 
     undecided:
