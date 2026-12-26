@@ -6,8 +6,6 @@ Specout is a convention for writing software behaviour in pseudocode. Humans can
 
 A `.speco` file can contain **any pseudocode**. There is no compiler, required grammar or list of reserved words. Use familiar patterns where they help a reader.
 
-**Every additional convention must reduce human review effort.**
-
 ```text
 func Sort(values) -> ascending:
     stable
