@@ -137,7 +137,7 @@ func Reverse(items) -> reversed copy:
 | `condition -> outcome` | The required result in this case |
 | `field Type` | A field with an explicit type |
 | `[]Type`, `Type?`, `A \| B` | A collection, an optional value, alternatives |
-| `# comment` | A note for readers with no behavioural force |
+| `// comment` | A note for readers with no behavioural force |
 
 Only `type` and `func` introduce declarations. Other labels draw their meaning from ordinary language and their enclosing block. Use the same label for the same concept throughout a project.
 
@@ -146,6 +146,7 @@ Only `type` and `func` introduce declarations. Other labels draw their meaning f
 - End a line with a colon when children follow. Keep a single property on one line.
 - Indent children consistently. A return to the previous indentation closes a block.
 - Use blank lines to separate concerns. They never change scope.
+- Use `//` for notes on their own line or after whitespace at the end of a rule. The slashes in `https://` are part of the URL.
 - Keep one decision per line when it might change independently.
 - A complete one-line declaration needs no trailing colon.
 
