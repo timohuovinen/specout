@@ -16,15 +16,6 @@ func Sort(values) -> ascending:
     prefer speed
 ```
 
-Or write the same decisions in two sentences.
-
-```text
-Sort values in place from lowest to highest, keeping all occurrences and the order of ties.
-Among correct implementations, prefer the faster one.
-```
-
-The first version makes individual changes easy to spot in a diff. The second may be all you need in a longer workflow.
-
 [Example](#start-with-one-file) · [Review a change](#review-a-change) · [Conventions](#conventions) · [Evidence](#evidence) · [Multiple files](#multiple-files) · [Checklist](#review-checklist)
 
 ## Start with one file
