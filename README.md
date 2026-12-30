@@ -4,11 +4,7 @@
 
 Version control for engineering decisions, expressed in pseudocode.
 
-Specout is a convention for writing software behaviour in pseudocode. Humans can scan the decisions quickly and AI agents can choose how to implement them.
-
-Specout occupies the space between product requirements and executable code, preserving engineering decisions at whatever granularity humans care about
-
-Specout is pseudocode for the age of AI, where humans maintain the engineering decisions and AI maintains the implementation.
+Specout is a convention for describing software behaviour between product requirements and executable code. Humans specify, review and maintain engineering decisions at whatever level of detail matters. AI agents choose how to implement them.
 
 A `.spec` file can contain **any pseudocode**. There is no compiler, required grammar or list of reserved words.
 
