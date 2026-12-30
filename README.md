@@ -4,6 +4,8 @@
 
 Specout is a convention for writing software behaviour in pseudocode. Humans can scan the decisions quickly and AI agents can choose how to implement them.
 
+Specout occupies the space between product requirements and executable code, preserving engineering decisions at whatever granularity humans care about
+
 A `.spec` file can contain **any pseudocode**. There is no compiler, required grammar or list of reserved words.
 
 ```text
